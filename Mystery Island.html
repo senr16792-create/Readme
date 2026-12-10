@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Mystery Island</title>
+<meta name="claude:search" content="Mystery Island is a pirate island game prototype. Spin a fortune wheel, dig for treasure, build on a rotating isometric island and raid rivals. Other names: coin-spin island builder, treasure hunt game.">
+<link href="https://fonts.googleapis.com/css2?family=Pirata+One&family=Nunito:wght@600;800&display=swap" rel="stylesheet">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:linear-gradient(#0b2a4a,#11667a) fixed;color:#fff6dc;font:19px 'Pirata One',fantasy;letter-spacing:.5px;text-align:center}
+main{max-width:430px;margin:auto;padding:12px}
+h1,h2{font-family:'Pirata One',serif;font-weight:400;color:#ffd25a;margin:8px 0;text-shadow:0 3px 0 #6b3d0a,0 0 14px #ffb30066}
+h1{font-size:54px;line-height:1}h2{font-size:34px}
+button{font:20px 'Pirata One',fantasy;background:#ffd25a;color:#3a2207;border:0;border-bottom:4px solid #a86a12;border-radius:12px;padding:11px 16px;margin:4px;cursor:pointer}
+button:disabled{opacity:.45}
+#bar{display:flex;justify-content:space-around;background:#06192db0;border-radius:12px;padding:8px}
+nav{display:flex;justify-content:center;flex-wrap:wrap}nav button{padding:8px 10px;font-size:17px}
+canvas{max-width:100%;touch-action:none}
+#grid{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+#grid button{height:58px;margin:0;font-size:24px;padding:0}
+#msg{min-height:3em}
+</style>
+</head>
+<body>
+<main>
+<div id="bar"></div>
+<div id="view"></div>
+<p id="msg" aria-live="polite"></p>
+<nav id="nav"></nav>
+</main>
+<script>
+const KEY='mysteryIsland1';
+const fresh=()=>({coins:500,gems:5,spins:10,raids:1,shield:1,built:[0,0,0,0],day:''});
+let S=fresh();try{Object.assign(S,JSON.parse(localStorage.getItem(KEY)))}catch(e){}
+const $=id=>document.getElementById(id), rnd=n=>Math.floor(Math.random()*n);
+let screen='menu',angle=.6,anim=0,hunt,foe;
+const names=['Hut','Tavern','Watchtower','Dragon shrine'],cost=[300,600,1000,1800];
+function hud(){$('bar').innerHTML=`<span>🪙 ${S.coins}</span><span>💎 ${S.gems}</span><span>🎡 ${S.spins}</span><span>⚔️ ${S.raids}</span><span>🛡️ ${S.shield}</span>`;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+const say=t=>{$('msg').textContent=t;hud()};
+const btn=(label,fn,off)=>{const b=document.createElement('button');b.textContent=label;b.onclick=fn;b.disabled=!!off;return b};
+
+function island(levels){
+ const c=$('isle');if(!c)return;const g=c.getContext('2d');g.clearRect(0,0,400,300);
+ const P=(x,y,z=0)=>{const a=Math.cos(angle),b=Math.sin(angle);return[200+(x*a-y*b),175+(x*b+y*a)*.5-z]};
+ const poly=(pts,col)=>{g.beginPath();pts.forEach((p,i)=>g[i?'lineTo':'moveTo'](...p));g.closePath();g.fillStyle=col;g.fill()};
+ const ring=(r,z)=>[...Array(10)].map((_,i)=>{const t=i*Math.PI/5,k=r*(1+.1*Math.sin(i*3));return P(Math.cos(t)*k,Math.sin(t)*k,z)});
+ poly(ring(175,-28),'#2ba7b5');poly(ring(150,-18),'#8a5a32');poly(ring(150,0),'#f1d58a');poly(ring(120,8),'#4f9d45');
+ const things=[[-55,-45,0],[60,-30,1],[35,60,2],[-60,40,3],[0,-85,'p'],[90,35,'p'],[-5,5,'p']];
+ things.sort((a,b)=>P(a[0],a[1])[1]-P(b[0],b[1])[1]).forEach(([x,y,k])=>{
+  const[px,py]=P(x,y,8);
+  g.fillStyle='#0004';g.beginPath();g.ellipse(px,py,22,10,0,0,7);g.fill();
+  if(k==='p'){g.fillStyle='#75461f';g.fillRect(px-3,py-40,6,40);for(let i=0;i<5;i++){g.fillStyle=i%2?'#2f7d32':'#3f9b3c';g.beginPath();g.ellipse(px+Math.cos(i*1.26)*14,py-42+Math.sin(i*1.26)*7,16,5,i*1.26,0,7);g.fill()}return}
+  if(!levels[k]){g.fillStyle='#d9c08a';g.fillRect(px-2,py-18,4,18);g.fillRect(px-10,py-24,20,10);return}
+  const h=[24,32,58,44][k],s=18;
+  const base=[[x-s,y-s],[x+s,y-s],[x+s,y+s],[x-s,y+s]];
+  const walls=base.map((p,i)=>[p,base[(i+1)%4],i]).sort((a,b)=>P(...a[0])[1]+P(...a[1])[1]-P(...b[0])[1]-P(...b[1])[1]);
+  walls.forEach(([p,q,i])=>poly([P(...p,8),P(...q,8),P(...q,8+h),P(...p,8+h)],i%2?'#b77a45':'#d99c60'));
+  walls.forEach(([p,q,i])=>poly([P(...p,8+h),P(...q,8+h),P(x,y,30+h)],i%2?['#8e2f2f','#6b3d8f','#46586b','#176b52'][k]:['#b8403a','#8a50b5','#607891','#22906c'][k]));
+ });
+}
+function spinLoop(){if(!anim&&!matchMedia('(prefers-reduced-motion:reduce)').matches)angle+=.003;island(screen==='battle'?foe:S.built);requestAnimationFrame(spinLoop)}
+function drag(){const c=$('isle');let x=null;c.onpointerdown=e=>{x=e.clientX;anim=1;c.setPointerCapture(e.pointerId)};c.onpointermove=e=>{if(x!==null){angle+=(e.clientX-x)/90;x=e.clientX}};c.onpointerup=c.onpointercancel=()=>{x=null;anim=0}}
+const canvas='<canvas id="isle" width="400" height="300" aria-label="Island, drag to rotate"></canvas>';
+
+const prizes=[['100 coins','coins',100],['1 raid','raids',1],['300 coins','coins',300],['2 gems','gems',2],['50 coins','coins',50],['Shield','shield',1],['600 coins','coins',600],['2 spins','spins',2]];
+let turn=0,busy=false;
+
+const screens={
+ menu(v){v.innerHTML='<h1>Mystery Island</h1><p>Discover treasures. Conquer islands. Become a legend!</p>'+canvas;
+  const today=new Date().toDateString();
+  v.append(btn('Play',()=>go('island')),btn(S.day===today?'Reward claimed':'Claim daily reward',()=>{S.day=today;S.coins+=250;S.spins+=5;go('menu');say('You got 250 coins and 5 spins.')},S.day===today),btn('Reset progress',function(){if(this.dataset.sure){S=fresh();go('menu');say('Progress reset.')}else{this.dataset.sure=1;this.textContent='Tap again to reset'}}));drag()},
+ island(v){v.innerHTML='<h2>Your island</h2>'+canvas;
+  names.forEach((n,i)=>v.append(btn(S.built[i]?n+' ✓':`${n} 🪙${cost[i]}`,()=>{S.coins-=cost[i];S.built[i]=1;go('island');say(S.built.every(x=>x)?'Island complete. You are a legend!':n+' built.')},S.built[i]||S.coins<cost[i])));drag()},
+ wheel(v){v.innerHTML='<h2>Fortune wheel</h2><div style="font-size:26px;color:#ffd25a">▼</div><canvas id="wh" width="300" height="300"></canvas><br>';
+  const c=$('wh'),g=c.getContext('2d'),a=Math.PI/4;
+  prizes.forEach((p,i)=>{g.save();g.translate(150,150);g.rotate(i*a-Math.PI/2-a/2);g.fillStyle=i%2?'#b8403a':'#17788a';g.beginPath();g.moveTo(0,0);g.arc(0,0,146,0,a);g.fill();g.rotate(a/2);g.fillStyle='#fff';g.font="17px 'Pirata One',fantasy";g.fillText(p[0],55,5);g.restore()});
+  c.style.transform=`rotate(${turn}deg)`;c.style.transition='transform 2.5s cubic-bezier(.15,.8,.2,1)';
+  const b=btn('Spin',()=>{if(busy||!S.spins)return;busy=true;b.disabled=true;S.spins--;const i=rnd(8);turn+=1440+((360-i*45-turn%360)%360);c.style.transform=`rotate(${turn}deg)`;const[l,k,n]=prizes[i];S[k]+=n;if(k==='shield')S.shield=Math.min(S.shield,3);try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}$('msg').textContent='Spinning…';setTimeout(()=>{busy=false;b.disabled=!S.spins;say('You won: '+l)},2600)},busy||!S.spins);v.append(b)},
+ hunt(v){v.innerHTML='<h2>Treasure hunt</h2><p>Each dig costs 40 coins. Find the chest.</p><div id="grid"></div>';
+  hunt=hunt||{t:rnd(25),dug:[]};
+  for(let i=0;i<25;i++){const used=hunt.dug.includes(i);const d=Math.abs(i%5-hunt.t%5)+Math.abs((i/5|0)-(hunt.t/5|0));
+   $('grid').append(btn(used?(d<2?'🔥':d<4?'🌤️':'❄️'):'🏝️',()=>{if(S.coins<40)return say('Not enough coins. Spin the wheel for more.');S.coins-=40;if(i===hunt.t){S.coins+=500;S.gems+=3;hunt=null;go('hunt');say('Chest found! +500 coins, +3 gems.')}else{hunt.dug.push(i);go('hunt');say(d<2?'Very close!':d<4?'Getting warmer.':'Cold. Try farther away.')}},used))}},
+ battle(v){foe=foe&&foe.some(x=>x)?foe:[1,1,1,1];v.innerHTML='<h2>Captain Redfang’s island</h2>'+canvas;
+  v.append(btn('Attack',()=>{if(!S.raids)return;S.raids--;let t;if(Math.random()<.7){const live=foe.map((x,i)=>x?i:-1).filter(i=>i>=0),i=live[rnd(live.length)];foe[i]=0;const loot=200+rnd(300);S.coins+=loot;t=`You wrecked the ${names[i]} and took ${loot} coins.`}else t='The cannons missed.';
+   if(Math.random()<.35){if(S.shield){S.shield--;t+=' Redfang struck back, but your shield held.'}else{const lost=Math.min(S.coins,150);S.coins-=lost;t+=` Redfang struck back and stole ${lost} coins.`}}
+   go('battle');say(t)},!S.raids));
+  if(!S.raids)v.insertAdjacentHTML('beforeend','<p>Win a raid on the fortune wheel to attack.</p>');drag()}
+};
+function go(s){screen=s;anim=0;screens[s]($('view'));$('msg').textContent='';hud()}
+[['menu','Menu'],['island','Island'],['wheel','Wheel'],['hunt','Treasure'],['battle','Battle']].forEach(([s,l])=>$('nav').append(btn(l,()=>{if(!busy)go(s)})));
+go('menu');spinLoop();
+</script>
+</body>
+</html>
